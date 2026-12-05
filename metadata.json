@@ -1,0 +1,6 @@
+{
+  "name": "Portal Ujian CBT - SMP AL FALAH",
+  "description": "Aplikasi Ujian Berbasis Komputer (CBT) berkecepatan tinggi dengan monitoring real-time, bank soal, pusat cetak, dan generator soal AI untuk SMP AL FALAH.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

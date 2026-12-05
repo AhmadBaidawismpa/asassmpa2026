@@ -1,0 +1,196 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-sans: 'DM Sans', 'Noto Naskh Arabic', system-ui, -apple-system, sans-serif;
+    --font-arabic: 'Amiri', 'Noto Naskh Arabic', 'Scheherazade New', serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f6f8f7;
+    color: #1e293b;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.arabic-text,
+[dir="rtl"] {
+  font-family: var(--font-arabic);
+  line-height: 2.15;
+  font-size: 1.18em;
+  letter-spacing: 0;
+}
+
+.math-render-content {
+  overflow-x: auto;
+}
+
+.math-render-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25rem 0;
+}
+
+.math-render-content img {
+  max-width: 100%;
+  max-height: 240px;
+  height: auto;
+  border-radius: 8px;
+  margin: 0.5rem 0;
+}
+
+.math-render-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.5rem 0;
+  font-size: 0.92em;
+}
+
+.math-render-content th,
+.math-render-content td {
+  border: 1px solid #cbd5e1;
+  padding: 0.35rem 0.55rem;
+}
+
+.math-render-content th {
+  background-color: #f8fafc;
+  font-weight: 600;
+}
+
+/* Formal A4 Print Styles */
+.a4-preview-sheet {
+  background: #fff;
+  color: #111;
+  padding: 12mm 14mm;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  max-width: 210mm;
+  margin: 0 auto;
+  font-family: "Times New Roman", 'Amiri', Times, serif;
+}
+
+.kop-surat-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 3px double #111;
+  padding-bottom: 8px;
+  margin-bottom: 12px;
+}
+
+.kop-surat-logo {
+  width: 68px;
+  height: 68px;
+  object-fit: contain;
+  flex: 0 0 68px;
+}
+
+.kop-surat-banner-img {
+  width: 100%;
+  max-height: 135px;
+  object-fit: contain;
+  display: block;
+  margin: 0 auto 12px;
+}
+
+.kop-surat-text {
+  flex: 1;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.kartu-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7mm 6mm;
+}
+
+.kartu-peserta-item {
+  border: 1.5px solid #222;
+  border-radius: 6px;
+  padding: 8px 10px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+  font-size: 11px;
+  background: #fff;
+}
+
+.doc-table-formal {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.doc-table-formal th,
+.doc-table-formal td {
+  border: 1px solid #222;
+  padding: 5px 7px;
+}
+
+.doc-table-formal th {
+  background: #f1f5f9;
+  text-align: center;
+  font-weight: 700;
+}
+
+.ttd-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 22px;
+  font-size: 12px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+@media (max-width: 768px) {
+  .kartu-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .a4-preview-sheet {
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    box-shadow: none !important;
+  }
+  .kartu-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 6mm 6mm !important;
+  }
+}
