@@ -1,11 +1,19 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { getAdminCredential, saveAdminCredential } from './db.ts';
+import { getAdminCredential, getOrCreateDbSessionSecret, saveAdminCredential } from './db.ts';
 
-const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
+let cachedSigningSecret = '';
 
 function getSigningSecret(): string {
-  return (process.env.SESSION_SECRET || '').trim() || EPHEMERAL_SECRET;
+  const envSecret = (process.env.SESSION_SECRET || '').trim();
+  if (envSecret) return envSecret;
+  if (cachedSigningSecret) return cachedSigningSecret;
+  try {
+    cachedSigningSecret = getOrCreateDbSessionSecret(() => crypto.randomBytes(32).toString('hex'));
+  } catch {
+    cachedSigningSecret = crypto.randomBytes(32).toString('hex');
+  }
+  return cachedSigningSecret;
 }
 
 export function hashPassword(password: string, salt?: string): string {

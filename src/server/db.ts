@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
   DashboardSummary,
@@ -17,15 +18,39 @@ import type {
   StudentQuestion,
 } from '../types.ts';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+function resolveWritableDataDir(): string {
+  if (process.env.VERCEL === '1' || process.env.VERCEL_ENV) {
+    const tmpDir = path.join(os.tmpdir(), 'cbt_alfalah_data');
+    if (!fs.existsSync(tmpDir)) {
+      fs.mkdirSync(tmpDir, { recursive: true });
+    }
+    return tmpDir;
+  }
+  const localDir = path.resolve(process.cwd(), 'data');
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    fs.accessSync(localDir, fs.constants.W_OK);
+    return localDir;
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), 'cbt_alfalah_data');
+    if (!fs.existsSync(tmpDir)) {
+      fs.mkdirSync(tmpDir, { recursive: true });
+    }
+    return tmpDir;
+  }
 }
 
+const DATA_DIR = resolveWritableDataDir();
 const DB_PATH = path.join(DATA_DIR, 'cbt_alfalah.db');
 const db = new Database(DB_PATH);
 
-db.pragma('journal_mode = WAL');
+try {
+  db.pragma('journal_mode = WAL');
+} catch {
+  // Fallback when filesystem does not support WAL shared memory
+}
 db.pragma('synchronous = NORMAL');
 db.pragma('cache_size = -64000');
 db.pragma('temp_store = MEMORY');
@@ -274,7 +299,20 @@ export function ekstraksiJenjangKelas(kelasStr: string): string {
   return '';
 }
 
-// Admin credentials helpers
+// Admin credentials & persistent signing secret helpers
+export function getOrCreateDbSessionSecret(generator: () => string): string {
+  const existing = db.prepare("SELECT value FROM settings WHERE key = '__auth_secret'").get() as
+    | { value: string }
+    | undefined;
+  if (existing?.value) return existing.value;
+  const created = generator();
+  db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('__auth_secret', ?)").run(created);
+  const stored = db.prepare("SELECT value FROM settings WHERE key = '__auth_secret'").get() as
+    | { value: string }
+    | undefined;
+  return stored?.value || created;
+}
+
 export function getAdminCredential(): { username: string; passwordHash: string } | null {
   const row = db.prepare('SELECT username, password_hash FROM admin_credentials WHERE id = 1').get() as
     | { username: string; password_hash: string }
@@ -291,7 +329,7 @@ export function saveAdminCredential(username: string, passwordHash: string): voi
 // Settings
 export function getSettings(): SchoolSettings {
   if (cachedSettings) return cachedSettings;
-  const rows = db.prepare('SELECT key, value FROM settings').all() as Array<{ key: string; value: string }>;
+  const rows = db.prepare("SELECT key, value FROM settings WHERE key NOT LIKE '__%'").all() as Array<{ key: string; value: string }>;
   const map: Record<string, string> = {};
   for (const r of rows) map[r.key] = r.value;
   cachedSettings = {

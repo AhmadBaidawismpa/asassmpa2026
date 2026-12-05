@@ -1,3 +1,11 @@
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function apiJson<T>(
   url: string,
   options?: {
@@ -23,9 +31,22 @@ export async function apiJson<T>(
         ? options.body
         : JSON.stringify(options.body),
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
+  const contentType = res.headers.get('content-type') || '';
+  const data = contentType.includes('application/json')
+    ? ((await res.json().catch(() => ({}))) as { error?: string } & T)
+    : ({} as { error?: string } & T);
+
   if (!res.ok) {
-    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+    if (data.error) {
+      throw new ApiError(data.error, res.status);
+    }
+    if (res.status === 404) {
+      throw new ApiError(
+        'Server API tidak ditemukan (404). Pastikan backend Node.js atau Vercel API aktif.',
+        res.status
+      );
+    }
+    throw new ApiError(`Permintaan gagal (${res.status})`, res.status);
   }
   return data;
 }

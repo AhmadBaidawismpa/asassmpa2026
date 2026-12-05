@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useCallback, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, HelpCircle, Info, X } from 'lucide-react';
 import { AdminPortal } from './components/AdminPortal.tsx';
 import { StudentPortal } from './components/StudentPortal.tsx';
@@ -11,9 +11,55 @@ interface ToastItem {
   type: ToastType;
 }
 
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || 'Terjadi kesalahan pada aplikasi.' };
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Handled cleanly by fallback UI
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="flex min-h-dvh items-center justify-center bg-slate-50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 text-center shadow-sm">
+            <h1 className="text-base font-bold text-slate-900">Gagal Memuat Halaman</h1>
+            <p className="mt-2 text-xs text-slate-600">{this.state.message}</p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Muat Ulang Halaman
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 function detectInitialRoute(): 'student' | 'admin' {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('page') === 'admin' || window.location.pathname.startsWith('/admin')) {
+  const path = window.location.pathname;
+  const hash = window.location.hash;
+  if (
+    params.get('page') === 'admin' ||
+    path === '/admin' ||
+    path.startsWith('/admin/') ||
+    hash.includes('admin')
+  ) {
     return 'admin';
   }
   return 'student';
@@ -54,12 +100,21 @@ export default function App() {
 
   const navigateTo = (target: 'student' | 'admin') => {
     setRoute(target);
-    const nextUrl = target === 'admin' ? '/admin' : '/';
-    window.history.pushState({}, '', nextUrl);
+    const currentPath = window.location.pathname;
+    const isRootHosting = currentPath === '/' || currentPath === '/admin' || currentPath === '/admin/';
+    if (isRootHosting) {
+      const nextUrl = target === 'admin' ? '/admin' : '/';
+      window.history.pushState({}, '', nextUrl);
+    } else {
+      const url = new URL(window.location.href);
+      if (target === 'admin') url.searchParams.set('page', 'admin');
+      else url.searchParams.delete('page');
+      window.history.pushState({}, '', `${url.pathname}${url.search}`);
+    }
   };
 
   return (
-    <>
+    <AppErrorBoundary>
       {route === 'admin' ? (
         <AdminPortal
           onBackToStudent={() => navigateTo('student')}
@@ -151,6 +206,6 @@ export default function App() {
           </div>
         </div>
       )}
-    </>
+    </AppErrorBoundary>
   );
 }

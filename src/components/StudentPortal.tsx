@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { PublicExamItem, StudentQuestion } from '../types.ts';
 import { apiJson, getWebSocketUrl } from '../utils/api.ts';
+import defaultLogoAsset from '../assets/images/school_emblem_logo_1796399694258.jpg';
+import campusBackdropAsset from '../assets/images/school_campus_backdrop_1796399695618.jpg';
 import { MathContent } from './MathContent.tsx';
 import { ScratchpadCanvas } from './ScratchpadCanvas.tsx';
 
@@ -43,8 +45,15 @@ interface StudentPortalProps {
 type Stage = 'briefing' | 'login' | 'exam' | 'result';
 type AnswerValue = string | string[] | Record<string, string>;
 
-const DEFAULT_LOGO = '/src/assets/images/school_emblem_logo_1796399694258.jpg';
-const BACKDROP_IMG = '/src/assets/images/school_campus_backdrop_1796399695618.jpg';
+const DEFAULT_LOGO = defaultLogoAsset;
+const BACKDROP_IMG = campusBackdropAsset;
+
+function resolveLogoUrl(url?: string): string {
+  if (!url || url.startsWith('/src/assets/images/school_emblem_logo')) {
+    return DEFAULT_LOGO;
+  }
+  return url;
+}
 
 export function StudentPortal({ onOpenAdmin, notify }: StudentPortalProps) {
   const [stage, setStage] = useState<Stage>('briefing');
@@ -212,20 +221,48 @@ export function StudentPortal({ onOpenAdmin, notify }: StudentPortalProps) {
     setSelectedExamId('');
   }, [exitFullscreenSafe]);
 
-  // WebSocket live connection during exam
+  // WebSocket live connection during exam (with automatic HTTP heartbeat fallback for serverless hosts)
   useEffect(() => {
     if (stage !== 'exam' || !sessionId || !currentExam) return;
 
     let closedByCleanExit = false;
     let reconnectTimer: number | null = null;
     let heartbeatTimer: number | null = null;
+    let failCount = 0;
+
+    const sendHttpHeartbeat = () => {
+      apiJson<{ ok: boolean; command?: string }>('/api/public/exams/heartbeat', {
+        method: 'POST',
+        body: {
+          sessionId,
+          nama,
+          kelas,
+          mapel: currentExam.mapel,
+          terjawab: countAnswered(answersRef.current, questions),
+          totalSoal: questions.length,
+          pelanggaran: violationsRef.current,
+        },
+      })
+        .then((res) => {
+          if (res.command === 'RESET') {
+            notify('Sesi ujian Anda telah direset oleh Admin/Proktor.', 'warning');
+            resetToBriefing();
+          } else if (res.command === 'SELESAI_PAKSA') {
+            submitExamNow('Admin/Proktor mengakhiri sesi ujian Anda. Jawaban telah dikumpulkan.');
+          }
+        })
+        .catch(() => {});
+    };
 
     const connect = () => {
-      if (closedByCleanExit) return;
+      if (closedByCleanExit || failCount >= 2) return;
+      let opened = false;
       const ws = new WebSocket(getWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
+        opened = true;
+        failCount = 0;
         ws.send(
           JSON.stringify({
             type: 'student:join',
@@ -257,8 +294,9 @@ export function StudentPortal({ onOpenAdmin, notify }: StudentPortalProps) {
       };
 
       ws.onclose = () => {
-        if (!closedByCleanExit) {
-          reconnectTimer = window.setTimeout(connect, 3000);
+        if (!opened) failCount++;
+        if (!closedByCleanExit && failCount < 2) {
+          reconnectTimer = window.setTimeout(connect, 4000);
         }
       };
     };
@@ -280,8 +318,10 @@ export function StudentPortal({ onOpenAdmin, notify }: StudentPortalProps) {
             pelanggaran: violationsRef.current,
           })
         );
+      } else {
+        sendHttpHeartbeat();
       }
-    }, 8000);
+    }, 10000);
 
     return () => {
       closedByCleanExit = true;
@@ -512,7 +552,7 @@ export function StudentPortal({ onOpenAdmin, notify }: StudentPortalProps) {
   };
 
   const totalAnswered = countAnswered(answers, questions);
-  const logoSrc = bootstrap.settings.logoUrl || DEFAULT_LOGO;
+  const logoSrc = resolveLogoUrl(bootstrap.settings.logoUrl);
 
   return (
     <div

@@ -32,7 +32,8 @@ import type {
   Question,
   SchoolSettings,
 } from '../types.ts';
-import { apiJson, getWebSocketUrl } from '../utils/api.ts';
+import { ApiError, apiJson, getWebSocketUrl } from '../utils/api.ts';
+import defaultLogoAsset from '../assets/images/school_emblem_logo_1796399694258.jpg';
 import { DashboardView, ExamsView, MonitoringView, type AdminTabKey } from './admin/AdminDashboard.tsx';
 import { DataMasterView, PengaturanView } from './admin/AdminMasterAndSettings.tsx';
 import { BankSoalView, GenAiView, InputSoalView } from './admin/AdminQuestions.tsx';
@@ -44,7 +45,14 @@ interface AdminPortalProps {
   confirmAction: (msg: string, danger?: boolean) => Promise<boolean>;
 }
 
-const DEFAULT_LOGO = '/src/assets/images/school_emblem_logo_1796399694258.jpg';
+const DEFAULT_LOGO = defaultLogoAsset;
+
+function resolveLogoUrl(url?: string): string {
+  if (!url || url.startsWith('/src/assets/images/school_emblem_logo')) {
+    return DEFAULT_LOGO;
+  }
+  return url;
+}
 
 const INITIAL_SETTINGS: SchoolSettings = {
   logoUrl: DEFAULT_LOGO,
@@ -114,14 +122,22 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
         setAuthConfigured(res.configured);
         setDefaultUser(res.defaultUsername || 'OPSSMPA');
         setLoginUser(res.defaultUsername || 'OPSSMPA');
+        setAuthError('');
         setSettings((prev) => ({
           ...prev,
-          logoUrl: res.logoUrl || prev.logoUrl,
+          logoUrl: resolveLogoUrl(res.logoUrl),
           namaSekolah: res.namaSekolah || prev.namaSekolah,
           subJudulSekolah: res.subJudulSekolah || prev.subJudulSekolah,
         }));
       })
-      .catch(() => setAuthConfigured(true));
+      .catch((err) => {
+        setAuthConfigured(true);
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Tidak dapat terhubung ke server API.';
+        setAuthError(msg);
+      });
   }, []);
 
   const loadAllAdminData = useCallback(
@@ -167,18 +183,22 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
     loadAllAdminData(token);
   }, [token, loadAllAdminData]);
 
-  // Real-time WebSocket subscription for Admin monitoring
+  // Real-time WebSocket subscription for Admin monitoring (with clean fallback to HTTP polling on serverless hosts)
   useEffect(() => {
     if (!token) return;
     let closedByLogout = false;
     let reconnectTimer: number | null = null;
+    let failCount = 0;
 
     const connect = () => {
-      if (closedByLogout) return;
+      if (closedByLogout || failCount >= 2) return;
+      let opened = false;
       const ws = new WebSocket(getWebSocketUrl());
       wsRef.current = ws;
 
       ws.onopen = () => {
+        opened = true;
+        failCount = 0;
         setWsConnected(true);
         ws.send(JSON.stringify({ type: 'admin:subscribe', token }));
       };
@@ -203,8 +223,9 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
 
       ws.onclose = () => {
         setWsConnected(false);
-        if (!closedByLogout) {
-          reconnectTimer = window.setTimeout(connect, 3000);
+        if (!opened) failCount++;
+        if (!closedByLogout && failCount < 2) {
+          reconnectTimer = window.setTimeout(connect, 4000);
         }
       };
     };
@@ -218,6 +239,24 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
       wsRef.current = null;
     };
   }, [token]);
+
+  // HTTP polling fallback when WebSocket is unavailable (e.g. Vercel Serverless)
+  useEffect(() => {
+    if (!token || wsConnected) return;
+    if (activeTab !== 'monitoring' && activeTab !== 'dashboard') return;
+    const poll = window.setInterval(() => {
+      apiJson<{ sessions: MonitoringSession[] }>('/api/admin/monitoring', { token })
+        .then((r) => {
+          setMonitoring(r.sessions);
+          const online = r.sessions.filter(
+            (x) => x.status === 'SEDANG UJIAN' && x.idleSeconds <= 180
+          ).length;
+          setSummary((prev) => (prev ? { ...prev, siswaOnline: online } : prev));
+        })
+        .catch(() => {});
+    }, 8000);
+    return () => clearInterval(poll);
+  }, [token, wsConnected, activeTab]);
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -234,6 +273,9 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
       setLoginPass('');
       notify(`Selamat datang di Portal Admin, ${res.username}.`, 'success');
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setAuthConfigured(false);
+      }
       setAuthError(err instanceof Error ? err.message : 'Autentikasi gagal.');
     } finally {
       setAuthSubmitting(false);
@@ -255,7 +297,7 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
           <div className="bg-emerald-800 px-6 py-7 text-center text-white">
             <img
-              src={settings.logoUrl || DEFAULT_LOGO}
+              src={resolveLogoUrl(settings.logoUrl)}
               alt="Logo Sekolah"
               referrerPolicy="no-referrer"
               onError={(e) => {
@@ -425,7 +467,7 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
       <aside className="no-print hidden w-64 shrink-0 flex-col bg-emerald-800 text-white lg:flex">
         <div className="flex flex-col items-center border-b border-emerald-700/70 px-4 py-5 text-center">
           <img
-            src={settings.logoUrl || DEFAULT_LOGO}
+            src={resolveLogoUrl(settings.logoUrl)}
             alt={settings.namaSekolah}
             referrerPolicy="no-referrer"
             onError={(e) => {
@@ -495,7 +537,7 @@ export function AdminPortal({ onBackToStudent, notify, confirmAction }: AdminPor
         <header className="no-print flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
           <div className="flex items-center gap-2.5">
             <img
-              src={settings.logoUrl || DEFAULT_LOGO}
+              src={resolveLogoUrl(settings.logoUrl)}
               alt=""
               className="h-8 w-8 rounded-full object-contain"
             />
